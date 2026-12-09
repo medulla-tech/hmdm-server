@@ -89,6 +89,10 @@ body {
     var statusEl = document.getElementById('status');
     var controlsEl = document.getElementById('controls');
 
+    function unmuteOnGesture() {
+        videoEl.muted = false;
+    }
+
     function sendSignaling(msg) {
         if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify(msg));
@@ -175,6 +179,14 @@ body {
             controlsEl.style.display = 'flex';
             statusEl.style.display = 'none';
             setupTouchEvents();
+            // Unmuted play() is blocked in this iframe until it gets its own user gesture.
+            videoEl.muted = true;
+            ['pointerdown', 'touchend', 'keydown'].forEach(function(type) {
+                document.addEventListener(type, unmuteOnGesture, { once: true });
+            });
+            videoEl.play().catch(function(e) {
+                console.warn('RC video play failed:', e);
+            });
         };
 
         peerConnection.ondatachannel = function(event) {
