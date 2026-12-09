@@ -14,7 +14,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.websocket.Session;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @Singleton
 public class RemoteControlSignalingService {
@@ -115,14 +119,19 @@ public class RemoteControlSignalingService {
         return sessionId != null && forwardToWebSocket(sessionId, payload);
     }
 
-    public void sendStartCommand(int sessionId, String stunUrl, String turnUrl, String turnUsername, String turnPassword) {
+    /**
+     * @param stunUrls comma-separated STUN servers in order of preference
+     */
+    public void sendStartCommand(int sessionId, String stunUrls, String turnUrl, String turnUsername, String turnPassword) {
         ActiveSession active = activeSessions.get(sessionId);
         if (active == null) {
             logger.warn("No active signaling for session {}, rcStartSession not sent", sessionId);
             return;
         }
+        List<String> stunList = splitUrls(stunUrls);
         String payload = "{\"sessionId\":" + sessionId
-                + ",\"stunUrl\":\"" + escapeJson(stunUrl) + "\""
+                + ",\"stunUrl\":\"" + escapeJson(stunList.isEmpty() ? "" : stunList.get(0)) + "\""
+                + ",\"stunUrls\":" + toJsonArray(stunList)
                 + ",\"turnUrl\":\"" + escapeJson(turnUrl) + "\""
                 + ",\"turnUsername\":\"" + escapeJson(turnUsername) + "\""
                 + ",\"turnPassword\":\"" + escapeJson(turnPassword) + "\""
@@ -154,6 +163,20 @@ public class RemoteControlSignalingService {
             logger.error("Failed to forward device signal to WebSocket for session {}", sessionId, e);
             return false;
         }
+    }
+
+    private static List<String> splitUrls(String value) {
+        if (value == null) return Collections.emptyList();
+        return Arrays.stream(value.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toList());
+    }
+
+    private String toJsonArray(List<String> values) {
+        return values.stream()
+                .map(v -> "\"" + escapeJson(v) + "\"")
+                .collect(Collectors.joining(",", "[", "]"));
     }
 
     private String escapeJson(String value) {

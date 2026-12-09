@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
 */
 
+var DEFAULT_STUN_URLS = 'stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478';
+
 angular.module('plugin-remotecontrol', ['ngResource', 'ui.bootstrap', 'ui.router', 'ngTagsInput', 'ncy-angular-breadcrumb'])
     .config(function ($stateProvider) {
         try {
@@ -58,10 +60,21 @@ angular.module('plugin-remotecontrol', ['ngResource', 'ui.bootstrap', 'ui.router
         $rootScope.pluginsTabActive = false;
 
         $scope.settings = {};
+        // STUN servers in order of preference; empty slots are dropped on save
+        $scope.stunUrls = ['', '', ''];
+
+        function trimUrl(value) {
+            return (value || '').trim();
+        }
 
         pluginRemoteControlService.getSettings(function (response) {
             if (response.status === 'OK') {
                 $scope.settings = response.data;
+                var urls = (response.data.stunUrl || '').split(',').map(trimUrl).filter(Boolean);
+                while (urls.length < 3) {
+                    urls.push('');
+                }
+                $scope.stunUrls = urls;
             } else {
                 $scope.errorMessage = localization.localizeServerResponse(response);
             }
@@ -71,7 +84,10 @@ angular.module('plugin-remotecontrol', ['ngResource', 'ui.bootstrap', 'ui.router
             $scope.successMessage = undefined;
             $scope.errorMessage = undefined;
 
-            pluginRemoteControlService.saveSettings($scope.settings, function (response) {
+            var payload = angular.copy($scope.settings);
+            payload.stunUrl = $scope.stunUrls.map(trimUrl).filter(Boolean).join(',');
+
+            pluginRemoteControlService.saveSettings(payload, function (response) {
                 if (response.status === 'OK') {
                     $scope.successMessage = localization.localize('success.plugin.remotecontrol.settings.saved');
                 } else {
@@ -187,23 +203,24 @@ angular.module('plugin-remotecontrol', ['ngResource', 'ui.bootstrap', 'ui.router
             }
         }
 
+        function splitUrlList(value) {
+            return (value || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        }
+
         function createPeerConnectionAndHandleOffer(sdp) {
             pluginRemoteControlService.getSettings(function (response) {
-                var iceServers = [];
-                if (response.status === 'OK' && response.data) {
-                    if (response.data.stunUrl) {
-                        iceServers.push({ urls: response.data.stunUrl });
-                    }
-                    if (response.data.turnUrl) {
-                        iceServers.push({
-                            urls: response.data.turnUrl,
-                            username: response.data.turnUsername || '',
-                            credential: response.data.turnPassword || ''
-                        });
-                    }
+                var settings = (response.status === 'OK' && response.data) ? response.data : {};
+                var stunUrls = splitUrlList(settings.stunUrl);
+                if (stunUrls.length === 0) {
+                    stunUrls = splitUrlList(DEFAULT_STUN_URLS);
                 }
-                if (iceServers.length === 0) {
-                    iceServers.push({ urls: 'stun:stun.l.google.com:19302' });
+                var iceServers = [{ urls: stunUrls }];
+                if (settings.turnUrl) {
+                    iceServers.push({
+                        urls: settings.turnUrl,
+                        username: settings.turnUsername || '',
+                        credential: settings.turnPassword || ''
+                    });
                 }
                 initPeerConnection(iceServers);
 

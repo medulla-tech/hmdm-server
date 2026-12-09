@@ -40,7 +40,7 @@ public class RemoteControlSettingsResource {
                 if (settings == null) {
                     settings = new RemoteControlSettings();
                     settings.setCustomerId(user.getCustomerId());
-                    settings.setStunUrl("stun:stun.l.google.com:19302");
+                    settings.setStunUrl(RemoteControlSettings.DEFAULT_STUN_URL);
                     settings.setTurnUrl("");
                     settings.setTurnUsername("");
                     settings.setTurnPassword("");
