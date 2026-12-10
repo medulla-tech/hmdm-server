@@ -6,19 +6,25 @@
 package com.hmdm.plugins.remotecontrol.rest;
 
 import com.hmdm.persistence.UnsecureDAO;
+import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.plugins.remotecontrol.persistence.domain.RemoteControlSession;
 import com.hmdm.plugins.remotecontrol.persistence.domain.RemoteControlSettings;
 import com.hmdm.plugins.remotecontrol.persistence.mapper.RemoteControlMapper;
 import com.hmdm.rest.json.Response;
 import com.hmdm.security.SecurityContext;
+import com.hmdm.util.CryptoUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
+import javax.inject.Named;
 import javax.inject.Singleton;
+import javax.servlet.http.HttpServletRequest;
 import javax.ws.rs.*;
+import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
+import java.net.URLDecoder;
 import java.util.UUID;
 
 @Singleton
@@ -27,17 +33,25 @@ public class RemoteControlResource {
 
     private static final Logger logger = LoggerFactory.getLogger(RemoteControlResource.class);
 
+    private static final String HEADER_SIGNATURE = "X-Request-Signature";
+
     private final RemoteControlMapper mapper;
     private final UnsecureDAO unsecureDAO;
     private final RemoteControlSignalingService signalingService;
+    private final boolean secureEnrollment;
+    private final String hashSecret;
 
     @Inject
     public RemoteControlResource(RemoteControlMapper mapper,
                                  UnsecureDAO unsecureDAO,
-                                 RemoteControlSignalingService signalingService) {
+                                 RemoteControlSignalingService signalingService,
+                                 @Named("secure.enrollment") boolean secureEnrollment,
+                                 @Named("hash.secret") String hashSecret) {
         this.mapper = mapper;
         this.unsecureDAO = unsecureDAO;
         this.signalingService = signalingService;
+        this.secureEnrollment = secureEnrollment;
+        this.hashSecret = hashSecret;
     }
 
     @POST
@@ -62,7 +76,7 @@ public class RemoteControlResource {
                 RemoteControlSettings settings = mapper.findSettings(user.getCustomerId());
                 if (settings == null) {
                     settings = new RemoteControlSettings();
-                    settings.setStunUrl("stun:stun.l.google.com:19302");
+                    settings.setStunUrl(RemoteControlSettings.DEFAULT_STUN_URL);
                     settings.setTurnUrl("");
                     settings.setTurnUsername("");
                     settings.setTurnPassword("");
@@ -80,8 +94,8 @@ public class RemoteControlResource {
 
                 // Use oldNumber for MQTT topic if available (device subscribes to oldNumber)
                 String mqttTopic = device.getOldNumber() != null ? device.getOldNumber() : deviceNumber;
-                signalingService.startSignaling(session.getId(), deviceNumber, mqttTopic);
-                signalingService.sendStartCommand(mqttTopic, session.getId(),
+                signalingService.startSignaling(session.getId(), device.getId(), deviceNumber, mqttTopic, getPushOptions(device));
+                signalingService.sendStartCommand(session.getId(),
                         settings.getStunUrl(), settings.getTurnUrl(),
                         settings.getTurnUsername(), settings.getTurnPassword());
 
@@ -133,5 +147,49 @@ public class RemoteControlResource {
             logger.error("Failed to get remote control session {}", sessionId, e);
             return Response.INTERNAL_ERROR();
         }
+    }
+
+    /**
+     * Receives an RC signal (SDP answer, ICE candidate) from a device that polls instead of using MQTT.
+     * The body is the raw device JSON, forwarded unchanged to the browser of the active session.
+     */
+    @POST
+    @Path("/public/sessions/{deviceNumber}/signal")
+    public javax.ws.rs.core.Response postDeviceSignal(@PathParam("deviceNumber") String deviceNumber,
+                                                      @Context HttpServletRequest request,
+                                                      String body) {
+        if (!isSignatureValid(request)) {
+            return javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.FORBIDDEN).build();
+        }
+        if (body == null || body.trim().isEmpty()) {
+            return javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST).build();
+        }
+        if (!signalingService.handleDeviceSignal(deviceNumber, body)) {
+            return javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.NOT_FOUND).build();
+        }
+        return javax.ws.rs.core.Response.ok().build();
+    }
+
+    private boolean isSignatureValid(HttpServletRequest request) {
+        if (!secureEnrollment) {
+            return true;
+        }
+        try {
+            String path = URLDecoder.decode(request.getRequestURI(), "UTF8");
+            String signature = request.getHeader(HEADER_SIGNATURE);
+            return signature != null && signature.equalsIgnoreCase(CryptoUtil.getSHA1String(hashSecret + path));
+        } catch (Exception e) {
+            logger.error("Failed to verify signal request signature", e);
+            return false;
+        }
+    }
+
+    private String getPushOptions(Device device) {
+        Integer configurationId = device.getConfigurationId();
+        if (configurationId == null) {
+            return null;
+        }
+        Configuration configuration = unsecureDAO.getConfigurationById(configurationId);
+        return configuration != null ? configuration.getPushOptions() : null;
     }
 }

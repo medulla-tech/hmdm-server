@@ -1,5 +1,8 @@
 #!/bin/bash
 #
+# SPDX-FileCopyrightText: 2024-2026 Medulla / Natsu, http://www.medulla-tech.io
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
 # Headwind MDM installer script
 # Tested on Ubuntu Linux 18.04 - 24.04, Ubuntu 22.04 is recommended
 #
@@ -17,7 +20,6 @@ TOMCAT_SERVICE=$(echo $TOMCAT_HOME | awk '{n=split($1,A,"/"); print A[n]}')
 TOMCAT_ENGINE="Catalina"
 TOMCAT_HOST="localhost"
 DEFAULT_PROTOCOL=https
-DEFAULT_BASE_DOMAIN=
 DEFAULT_BASE_PATH="ROOT"
 DEFAULT_PORT=""
 TEMP_DIRECTORY="/tmp"
@@ -62,6 +64,7 @@ CLI_TURN_HOST=""
 CLI_TURN_PORT=""
 CLI_TURN_USER=""
 CLI_TURN_PASS=""
+CLI_STUN_SERVER=""
 NONINTERACTIVE=false
 
 while [[ $# -gt 0 ]]; do
@@ -73,6 +76,7 @@ while [[ $# -gt 0 ]]; do
         --db-user)    CLI_DB_USER="$2";    shift 2 ;;
         --db-pass)    CLI_DB_PASS="$2";    shift 2 ;;
         --admin-pass) CLI_ADMIN_PASS="$2"; shift 2 ;;
+        --stun-server) CLI_STUN_SERVER="$2"; shift 2 ;;
         --turn-host)  CLI_TURN_HOST="$2";  shift 2 ;;
         --turn-port)  CLI_TURN_PORT="$2";  shift 2 ;;
         --turn-user)  CLI_TURN_USER="$2";  shift 2 ;;
@@ -84,22 +88,25 @@ while [[ $# -gt 0 ]]; do
             echo "With --hostname:  non-interactive, suitable for Ansible."
             echo ""
             echo "Options:"
-            echo "  --hostname    Public domain or IP            (required for non-interactive)"
+            echo "  --hostname    Public domain name of this server, typed by the operator (required for non-interactive)"
             echo "  --db-host     MySQL host                    (default: $DEFAULT_SQL_HOST)"
             echo "  --db-port     MySQL port                    (default: $DEFAULT_SQL_PORT)"
             echo "  --db-name     MySQL database                (default: $DEFAULT_SQL_BASE)"
             echo "  --db-user     MySQL username                (default: $DEFAULT_SQL_USER)"
             echo "  --db-pass     MySQL password"
             echo "  --admin-pass  HMDM admin panel password"
-            echo "  --turn-host   STUN/TURN server hostname   (optional, for remote control)"
-            echo "  --turn-port   STUN/TURN server port       (default: 3478)"
+            echo "  --stun-server Third STUN server, e.g. stun:stun.example.com:3478   (optional)"
+            echo "                Google and Cloudflare STUN are always configured."
+            echo "  --turn-host   TURN server hostname        (optional, for remote control)"
+            echo "  --turn-port   TURN server port            (default: 3478)"
             echo "  --turn-user   TURN username               (optional)"
             echo "  --turn-pass   TURN password               (optional)"
+            echo "                TURN relays media and needs inbound ports open on its server"
+            echo "                (3478 TCP/UDP and 49152-65535 UDP). Omit it to skip TURN."
             echo ""
             echo "Example:"
             echo "  $0 --hostname www.example.com --db-host localhost --db-port 3306 \\"
-            echo "     --db-name hmdm --db-user hmdm --db-pass MyPass --admin-pass AdminPass \\"
-            echo "     --turn-host turn.example.com --turn-port 3478 --turn-user myuser --turn-pass mypass"
+            echo "     --db-name hmdm --db-user hmdm --db-pass MyPass --admin-pass AdminPass"
             exit 0
             ;;
         *) echo "Unknown option: $1"; echo "Run $0 --help for usage."; exit 1 ;;
@@ -410,13 +417,17 @@ echo
 if [ "$NONINTERACTIVE" == "true" ]; then
     PROTOCOL="https"
     BASE_DOMAIN="$CLI_HOSTNAME"
+    if [ -z "$BASE_DOMAIN" ]; then
+        echo "ERROR: --hostname must be the public domain name of this server"
+        exit 1
+    fi
     PORT=""
     BASE_PATH="/hmdm"
     echo "Using URL: https://$BASE_DOMAIN/hmdm"
 else
     read -e -p "Protocol (http|https) [$DEFAULT_PROTOCOL]: " -i "$DEFAULT_PROTOCOL" PROTOCOL
     while [ -z $BASE_DOMAIN ]; do
-        read -e -p "Domain name or public IP (e.g. example.com): " -i "$DEFAULT_BASE_DOMAIN" BASE_DOMAIN
+        read -e -p "Public domain name of this server (e.g. www.example.com): " BASE_DOMAIN
         if [ -z $BASE_DOMAIN ]; then
             echo "Please enter a non-empty domain name"
         fi
@@ -448,21 +459,23 @@ fi
 
 # Remote control (STUN/TURN) setup
 echo
-echo "Remote control setup (WebRTC STUN/TURN server)"
-echo "================================================"
-echo "STUN/TURN host defaults to the server hostname ($BASE_DOMAIN)."
-echo "Override with --turn-host if your coturn server is on a different host."
+echo "Remote control setup (WebRTC STUN/TURN)"
+echo "========================================"
+echo "Google and Cloudflare STUN are always configured. An extra STUN server is optional."
+echo "TURN relays media and is optional. Its server must accept inbound 3478 (TCP/UDP) and 49152-65535 (UDP)."
 if [ "$NONINTERACTIVE" == "true" ]; then
-    TURN_HOST="${CLI_TURN_HOST:-$BASE_DOMAIN}"
+    STUN_EXTRA="${CLI_STUN_SERVER}"
+    TURN_HOST="${CLI_TURN_HOST}"
     TURN_PORT="${CLI_TURN_PORT:-3478}"
     TURN_USER="${CLI_TURN_USER}"
     TURN_PASS="${CLI_TURN_PASS}"
-    echo "Remote control STUN/TURN: $TURN_HOST:$TURN_PORT (user: $TURN_USER)"
+    echo "Remote control TURN: ${TURN_HOST:-disabled}${TURN_HOST:+:$TURN_PORT}"
 else
-    read -e -p "Setup remote control STUN/TURN server [Y/n]?: " -i "Y" REPLY
+    read -e -p "Additional STUN server (optional, e.g. stun:stun.example.com:3478): " STUN_EXTRA
+    read -e -p "Setup TURN server [y/N]?: " -i "N" REPLY
     if [[ "$REPLY" =~ ^[Yy]$ ]]; then
-        TURN_HOST="$BASE_DOMAIN"
-        read -e -p "STUN/TURN server port [3478]: " -i "3478" TURN_PORT
+        read -e -p "TURN server hostname (e.g. turn.example.com): " TURN_HOST
+        read -e -p "TURN server port [3478]: " -i "3478" TURN_PORT
         read -e -p "TURN username: " TURN_USER
         read -e -p "TURN password: " TURN_PASS
     fi
@@ -514,7 +527,7 @@ if [ ! -d $TOMCAT_CONFIG_PATH ]; then
     chown root:$TOMCAT_USER $TOMCAT_CONFIG_PATH
     chmod 755 $TOMCAT_CONFIG_PATH
 fi
-MQTT_SERVER_URI=$(hostname -I | awk '{print $1}')
+MQTT_SERVER_URI="$BASE_DOMAIN"
 cat ./install/context_template.xml | sed "s|_SQL_HOST_|$SQL_HOST|g; s|_SQL_PORT_|$SQL_PORT|g; s|_SQL_BASE_|$SQL_BASE|g; s|_SQL_USER_|$SQL_USER|g; s|_SQL_PASS_|$SQL_PASS|g; s|_BASE_DIRECTORY_|$LOCATION|g; s|_PROTOCOL_|$PROTOCOL|g; s|_BASE_HOST_|$BASE_HOST|g; s|_BASE_DOMAIN_|$BASE_DOMAIN|g; s|_BASE_PATH_|$BASE_PATH|g; s|_INSTALL_FLAG_|$INSTALL_FLAG_FILE|g; s|_SMTP_HOST_|$SMTP_HOST|g; s|_SMTP_PORT_|$SMTP_PORT|g;  s|_SMTP_SSL_|$SMTP_SSL|g; s|_SMTP_STARTTLS_|$SMTP_STARTTLS|g; s|_SMTP_USERNAME_|$SMTP_USERNAME|g; s|_SMTP_PASSWORD_|$SMTP_PASSWORD|g; s|_SMTP_FROM_|$SMTP_FROM|g; s|_MQTT_SERVER_URI_|$MQTT_SERVER_URI|g;" > $TOMCAT_CONFIG_PATH/$TOMCAT_DEPLOY_PATH.xml
 if [ "$?" -ne 0 ]; then
     echo "Failed to create a Tomcat config file $TOMCAT_CONFIG_PATH/$TOMCAT_DEPLOY_PATH.xml!"
@@ -569,21 +582,26 @@ if [ "$?" -ne 0 ]; then
 fi
 rm -f $TEMP_SQL_FILE > /dev/null 2>&1
 
-# Configure remote control STUN/TURN settings if provided
+# Configure remote control STUN/TURN settings. The STUN list is always written; it is the
+# fallback used by the remote control client. TURN is written only when a TURN host is set.
+STUN_URLS="stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478"
+if [ -n "$STUN_EXTRA" ]; then
+    STUN_URLS="$STUN_URLS,$STUN_EXTRA"
+fi
+TURN_URL=""
 if [ -n "$TURN_HOST" ]; then
-    STUN_URL="stun:${TURN_HOST}:${TURN_PORT}"
     TURN_URL="turn:${TURN_HOST}:${TURN_PORT}"
-    echo "Configuring remote control settings (STUN: $STUN_URL, TURN: $TURN_URL)..."
-    echo "INSERT INTO plugin_remotecontrol_settings (customerId, stunUrl, turnUrl, turnUsername, turnPassword) \
-        VALUES (1, '${STUN_URL}', '${TURN_URL}', '${TURN_USER}', '${TURN_PASS}') \
-        ON DUPLICATE KEY UPDATE stunUrl='${STUN_URL}', turnUrl='${TURN_URL}', turnUsername='${TURN_USER}', turnPassword='${TURN_PASS}';" \
-        | $MYSQL_CMD
-    if [ "$?" -eq 0 ]; then
-        echo "Remote control settings configured successfully."
-    else
-        echo "WARNING: Failed to configure remote control settings."
-        echo "You can configure them manually in the admin panel under Remote Control > Settings."
-    fi
+fi
+echo "Configuring remote control settings (STUN: $STUN_URLS, TURN: ${TURN_URL:-disabled})..."
+echo "INSERT INTO plugin_remotecontrol_settings (customerId, stunUrl, turnUrl, turnUsername, turnPassword) \
+    VALUES (1, '${STUN_URLS}', '${TURN_URL}', '${TURN_USER}', '${TURN_PASS}') \
+    ON DUPLICATE KEY UPDATE stunUrl='${STUN_URLS}', turnUrl='${TURN_URL}', turnUsername='${TURN_USER}', turnPassword='${TURN_PASS}';" \
+    | $MYSQL_CMD
+if [ "$?" -eq 0 ]; then
+    echo "Remote control settings configured successfully."
+else
+    echo "WARNING: Failed to configure remote control settings."
+    echo "You can configure them manually in the admin panel under Remote Control > Settings."
 fi
 
 echo
