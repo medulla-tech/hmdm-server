@@ -7,29 +7,51 @@ package com.hmdm.plugins.remotecontrol.rest;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import com.hmdm.notification.PushSenderMqtt;
+import com.hmdm.plugins.remotecontrol.transport.MqttRemoteControlTransport;
+import com.hmdm.plugins.remotecontrol.transport.PollingRemoteControlTransport;
+import com.hmdm.plugins.remotecontrol.transport.RemoteControlTransport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.websocket.Session;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @Singleton
 public class RemoteControlSignalingService {
 
     private static final Logger logger = LoggerFactory.getLogger(RemoteControlSignalingService.class);
 
+    private static final String PUSH_OPTIONS_MQTT_WORKER = "mqttWorker";
+    private static final String PUSH_OPTIONS_MQTT_ALARM = "mqttAlarm";
+
     private static volatile RemoteControlSignalingService INSTANCE;
 
-    private final PushSenderMqtt pushSenderMqtt;
+    private final RemoteControlTransport mqttTransport;
+    private final RemoteControlTransport pollingTransport;
 
     private final ConcurrentHashMap<Integer, Session> webSocketSessions = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Integer, String> sessionDeviceMap = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Integer, String> sessionMqttTopicMap = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Integer, ActiveSession> activeSessions = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Integer> sessionByDevice = new ConcurrentHashMap<>();
+
+    private static final class ActiveSession {
+        private final RemoteControlTransport.Target target;
+        private final RemoteControlTransport transport;
+
+        ActiveSession(RemoteControlTransport.Target target, RemoteControlTransport transport) {
+            this.target = target;
+            this.transport = transport;
+        }
+    }
 
     @Inject
-    public RemoteControlSignalingService(PushSenderMqtt pushSenderMqtt) {
-        this.pushSenderMqtt = pushSenderMqtt;
+    public RemoteControlSignalingService(MqttRemoteControlTransport mqttTransport,
+                                         PollingRemoteControlTransport pollingTransport) {
+        this.mqttTransport = mqttTransport;
+        this.pollingTransport = pollingTransport;
         INSTANCE = this;
     }
 
@@ -37,32 +59,29 @@ public class RemoteControlSignalingService {
         return INSTANCE;
     }
 
-    public void startSignaling(int sessionId, String deviceNumber, String mqttTopic) {
-        sessionDeviceMap.put(sessionId, deviceNumber);
-        sessionMqttTopicMap.put(sessionId, mqttTopic);
-        String topic = "rc/toServer/" + deviceNumber;
-        pushSenderMqtt.subscribe(topic, (t, payload) -> {
-            Session ws = webSocketSessions.get(sessionId);
-            if (ws != null && ws.isOpen()) {
-                try {
-                    synchronized (ws) {
-                        ws.getBasicRemote().sendText(payload);
-                    }
-                } catch (Exception e) {
-                    logger.error("Failed to forward MQTT message to WebSocket for session {}", sessionId, e);
-                }
-            }
-        });
+    /**
+     * @param pushOptions the device configuration's push option: MQTT devices use MQTT, all others use HTTP polling
+     */
+    public void startSignaling(int sessionId, int deviceId, String deviceNumber, String mqttTopic, String pushOptions) {
+        Integer previousSessionId = sessionByDevice.get(deviceNumber);
+        if (previousSessionId != null && previousSessionId != sessionId) {
+            stopSignaling(previousSessionId);
+        }
+
+        RemoteControlTransport.Target target = new RemoteControlTransport.Target(deviceId, deviceNumber, mqttTopic);
+        RemoteControlTransport transport = transportFor(pushOptions);
+        activeSessions.put(sessionId, new ActiveSession(target, transport));
+        sessionByDevice.put(deviceNumber, sessionId);
+        transport.open(target, payload -> forwardToWebSocket(sessionId, payload));
     }
 
     public void stopSignaling(int sessionId) {
-        String deviceNumber = sessionDeviceMap.remove(sessionId);
-        String mqttTopic = sessionMqttTopicMap.remove(sessionId);
-        if (deviceNumber != null) {
+        ActiveSession active = activeSessions.remove(sessionId);
+        if (active != null) {
+            sessionByDevice.remove(active.target.getDeviceNumber(), sessionId);
             // Tell the device to stop the RC session
-            String stopMessage = "{\"messageType\": \"rcStop\", \"payload\": {}}";
-            pushSenderMqtt.publishRaw(mqttTopic != null ? mqttTopic : deviceNumber, stopMessage);
-            pushSenderMqtt.unsubscribe("rc/toServer/" + deviceNumber);
+            active.transport.send(active.target, "rcStop", "{}");
+            active.transport.close(active.target);
         }
         Session ws = webSocketSessions.remove(sessionId);
         if (ws != null && ws.isOpen()) {
@@ -83,22 +102,81 @@ public class RemoteControlSignalingService {
     }
 
     public void sendToDevice(int sessionId, String message) {
-        String mqttTopic = sessionMqttTopicMap.get(sessionId);
-        if (mqttTopic == null) return;
-        String wrappedMessage = "{\"messageType\": \"rcSignal\", \"payload\": " + message + "}";
-        pushSenderMqtt.publishRaw(mqttTopic, wrappedMessage);
+        ActiveSession active = activeSessions.get(sessionId);
+        if (active == null) return;
+        if (!active.transport.send(active.target, "rcSignal", message)) {
+            logger.warn("Could not send rcSignal for session {} to device {}", sessionId, active.target.getDeviceNumber());
+        }
     }
 
-    public void sendStartCommand(String mqttTopic, int sessionId, String stunUrl, String turnUrl, String turnUsername, String turnPassword) {
+    /**
+     * Forwards a signal posted by a polling device to the browser of its active session.
+     *
+     * @return false if the device has no active session or its browser is not connected
+     */
+    public boolean handleDeviceSignal(String deviceNumber, String payload) {
+        Integer sessionId = sessionByDevice.get(deviceNumber);
+        return sessionId != null && forwardToWebSocket(sessionId, payload);
+    }
+
+    /**
+     * @param stunUrls comma-separated STUN servers in order of preference
+     */
+    public void sendStartCommand(int sessionId, String stunUrls, String turnUrl, String turnUsername, String turnPassword) {
+        ActiveSession active = activeSessions.get(sessionId);
+        if (active == null) {
+            logger.warn("No active signaling for session {}, rcStartSession not sent", sessionId);
+            return;
+        }
+        List<String> stunList = splitUrls(stunUrls);
         String payload = "{\"sessionId\":" + sessionId
-                + ",\"stunUrl\":\"" + escapeJson(stunUrl) + "\""
+                + ",\"stunUrl\":\"" + escapeJson(stunList.isEmpty() ? "" : stunList.get(0)) + "\""
+                + ",\"stunUrls\":" + toJsonArray(stunList)
                 + ",\"turnUrl\":\"" + escapeJson(turnUrl) + "\""
                 + ",\"turnUsername\":\"" + escapeJson(turnUsername) + "\""
                 + ",\"turnPassword\":\"" + escapeJson(turnPassword) + "\""
                 + "}";
-        String message = "{\"messageType\": \"rcStartSession\", \"payload\": " + payload + "}";
-        logger.info("Sending rcStartSession to MQTT topic '{}', sessionId={}", mqttTopic, sessionId);
-        pushSenderMqtt.publishRaw(mqttTopic, message);
+        logger.info("Sending rcStartSession to device {}, sessionId={}", active.target.getDeviceNumber(), sessionId);
+        if (!active.transport.send(active.target, "rcStartSession", payload)) {
+            logger.warn("rcStartSession for session {} was not sent to device {}", sessionId, active.target.getDeviceNumber());
+        }
+    }
+
+    private RemoteControlTransport transportFor(String pushOptions) {
+        if (PUSH_OPTIONS_MQTT_WORKER.equals(pushOptions) || PUSH_OPTIONS_MQTT_ALARM.equals(pushOptions)) {
+            return mqttTransport;
+        }
+        return pollingTransport;
+    }
+
+    private boolean forwardToWebSocket(int sessionId, String payload) {
+        Session ws = webSocketSessions.get(sessionId);
+        if (ws == null || !ws.isOpen()) {
+            return false;
+        }
+        try {
+            synchronized (ws) {
+                ws.getBasicRemote().sendText(payload);
+            }
+            return true;
+        } catch (Exception e) {
+            logger.error("Failed to forward device signal to WebSocket for session {}", sessionId, e);
+            return false;
+        }
+    }
+
+    private static List<String> splitUrls(String value) {
+        if (value == null) return Collections.emptyList();
+        return Arrays.stream(value.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toList());
+    }
+
+    private String toJsonArray(List<String> values) {
+        return values.stream()
+                .map(v -> "\"" + escapeJson(v) + "\"")
+                .collect(Collectors.joining(",", "[", "]"));
     }
 
     private String escapeJson(String value) {

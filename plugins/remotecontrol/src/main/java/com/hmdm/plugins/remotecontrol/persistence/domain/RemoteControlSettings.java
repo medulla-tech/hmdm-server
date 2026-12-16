@@ -7,6 +7,8 @@ package com.hmdm.plugins.remotecontrol.persistence.domain;
 
 public class RemoteControlSettings {
 
+    public static final String DEFAULT_STUN_URL = "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478";
+
     private int id;
     private int customerId;
     private String stunUrl;

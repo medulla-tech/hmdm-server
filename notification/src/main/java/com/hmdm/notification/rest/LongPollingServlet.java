@@ -1,4 +1,9 @@
 /*
+ * SPDX-FileCopyrightText: 2024-2026 Medulla / Natsu, http://www.medulla-tech.io
+ * SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+/*
  *
  * Headwind MDM: Open Source Android MDM Software
  * https://h-mdm.com
@@ -192,7 +197,8 @@ public class LongPollingServlet extends HttpServlet {
             @Override
             public void onTimeout(AsyncEvent event) throws IOException {
                 log.debug("onTimeout");
-                // Timeout is followed by the Complete event, so nothing to do here
+                // Completing here sends an empty (200) reply; otherwise the container answers with a 500
+                pushSenderPolling.completeOnTimeout(event.getAsyncContext());
             }
 
             @Override
