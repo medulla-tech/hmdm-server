@@ -7,7 +7,9 @@
 # Tested on Ubuntu Linux 18.04 - 24.04, Ubuntu 22.04 is recommended
 #
 REPOSITORY_BASE=https://h-mdm.com/files
-CLIENT_VERSION=6.31
+# Must match versionName of the launcher built from medulla-tech/hmdm-android,
+# shipped as install/apk/hmdm-<version>-os.apk
+CLIENT_VERSION=6.31.1
 DEFAULT_SQL_HOST=localhost
 DEFAULT_SQL_PORT=3306
 DEFAULT_SQL_BASE=hmdm
@@ -726,18 +728,15 @@ fi
 if [ "$NONINTERACTIVE" == "true" ]; then
     REPLY="Y"
 else
-    read -e -p "Move required APKs from h-mdm.com to your server [Y/n]?: " -i "Y" REPLY
+    read -e -p "Copy required APKs to your server [Y/n]?: " -i "Y" REPLY
 fi
 if [[ "$REPLY" =~ ^[Yy]$ ]]; then
     FILES=$(echo "SELECT url FROM applicationversions WHERE url IS NOT NULL" | $MYSQL_CMD 2>/dev/null | tail -n +2)
     CURRENT_DIR=$(pwd)
     cd $LOCATION/files
-    for FILE in $FILES; do
-        echo "Downloading $FILE..."
-	wget $FILE
-    done
-    
-    # Copy install/apk
+
+    # APKs shipped in install/apk (our signed launcher, plugins) take precedence
+    # over h-mdm.com: only the missing ones are downloaded
     if [ -d "$CURRENT_DIR/install/apk" ]; then
         for APK_PATH in "$CURRENT_DIR/install/apk"/*.apk; do
             if [ -f "$APK_PATH" ]; then
@@ -753,12 +752,26 @@ if [[ "$REPLY" =~ ^[Yy]$ ]]; then
             fi
         done
     fi
-    
+
+    for FILE in $FILES; do
+        if [ -f "$(basename "$FILE")" ]; then
+            echo "Using bundled $(basename "$FILE")"
+            continue
+        fi
+        echo "Downloading $FILE..."
+        wget "$FILE"
+    done
+
     chown $TOMCAT_USER:$TOMCAT_USER *
     chmod 644 *.apk 2>/dev/null
-    
+
     # Copy hmdm to /android and create latest symlink
-    HMDM_APK=$(ls -1 hmdm-*.apk 2>/dev/null | head -1)
+    HMDM_APK=""
+    if [ -f "$CLIENT_APK" ]; then
+        HMDM_APK="$CLIENT_APK"
+    else
+        echo "WARNING: launcher $CLIENT_APK not found in install/apk nor on h-mdm.com"
+    fi
     if [ ! -z "$HMDM_APK" ]; then
         PULSE_DIR="/var/lib/pulse2/clients/android"
         mkdir -p "$PULSE_DIR" 2>/dev/null
