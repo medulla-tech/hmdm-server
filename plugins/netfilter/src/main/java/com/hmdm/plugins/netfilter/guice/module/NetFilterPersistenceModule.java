@@ -7,7 +7,7 @@ package com.hmdm.plugins.netfilter.guice.module;
 
 import com.hmdm.plugin.guice.module.PluginPersistenceModule;
 
-import javax.servlet.ServletContext;
+import jakarta.servlet.ServletContext;
 
 public class NetFilterPersistenceModule extends PluginPersistenceModule {
 

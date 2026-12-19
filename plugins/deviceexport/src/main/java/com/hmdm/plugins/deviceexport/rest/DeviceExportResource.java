@@ -24,11 +24,11 @@ import com.opencsv.exceptions.CsvValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.inject.Inject;
-import javax.inject.Singleton;
-import javax.ws.rs.*;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.StreamingOutput;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.StreamingOutput;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.StringReader;
@@ -71,13 +71,13 @@ public class DeviceExportResource {
     @POST
     @Path("/private/export")
     @Produces("text/csv")
-    public javax.ws.rs.core.Response exportDevices(DeviceExportRequest request) {
+    public jakarta.ws.rs.core.Response exportDevices(DeviceExportRequest request) {
         logger.debug("Device export request: {}", request);
         try {
             if (!SecurityContext.get().hasPermission(PERMISSION)) {
                 logger.warn("Access denied to device export for user: {}",
                         SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("anonymous"));
-                return javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.FORBIDDEN).build();
+                return jakarta.ws.rs.core.Response.status(jakarta.ws.rs.core.Response.Status.FORBIDDEN).build();
             }
 
             final int userId = SecurityContext.get().getCurrentUser().get().getId();
@@ -123,13 +123,13 @@ public class DeviceExportResource {
                 }
             };
 
-            return javax.ws.rs.core.Response.ok(stream)
+            return jakarta.ws.rs.core.Response.ok(stream)
                     .header("Content-Disposition", "attachment; filename=\"devices.csv\"")
                     .build();
 
         } catch (Exception e) {
             logger.error("Unexpected error during device export", e);
-            return javax.ws.rs.core.Response.serverError().build();
+            return jakarta.ws.rs.core.Response.serverError().build();
         }
     }
 

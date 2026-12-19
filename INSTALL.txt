@@ -3,11 +3,11 @@ Headwind MDM: a corporate launcher for Android
 =   INSTALL INSTRUCTIONS FOR THE WEB PANEL   =
 ==============================================
 
-This instruction has been tested on Ubuntu Linux 18.04 LTS.
+This instruction targets Debian 13 (trixie) with Tomcat 11 and Java 21.
 
 1. Install required software
 
-# sudo apt install aapt tomcat8 mysql-server
+# sudo apt install aapt tomcat11 openjdk-21-jre-headless mariadb-server
 
 2. Make sure Tomcat is running
 

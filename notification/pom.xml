@@ -42,6 +42,11 @@
             <artifactId>common</artifactId>
             <version>0.1.0</version>
         </dependency>
+    <dependency>
+      <groupId>jakarta.jms</groupId>
+      <artifactId>jakarta.jms-api</artifactId>
+      <version>3.0.0</version>
+    </dependency>
 
         <!-- https://mvnrepository.com/artifact/org.apache.activemq/activemq-broker -->
         <dependency>
@@ -71,11 +76,11 @@
             <version>1.2.2</version>
         </dependency>
 
-	<!-- https://mvnrepository.com/artifact/javax.servlet/javax.servlet-api -->
+	<!-- https://mvnrepository.com/artifact/jakarta.servlet/jakarta.servlet-api -->
 	<dependency>
-	    <groupId>javax.servlet</groupId>
-	    <artifactId>javax.servlet-api</artifactId>
-	    <version>3.0.1</version>
+	    <groupId>jakarta.servlet</groupId>
+	    <artifactId>jakarta.servlet-api</artifactId>
+	    <version>${jakarta.servlet.version}</version>
 	    <scope>provided</scope>
 	</dependency>
 

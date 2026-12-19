@@ -17,13 +17,13 @@ import com.hmdm.util.CryptoUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.inject.Inject;
-import javax.inject.Named;
-import javax.inject.Singleton;
-import javax.servlet.http.HttpServletRequest;
-import javax.ws.rs.*;
-import javax.ws.rs.core.Context;
-import javax.ws.rs.core.MediaType;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
 import java.net.URLDecoder;
 import java.util.UUID;
 
@@ -155,19 +155,19 @@ public class RemoteControlResource {
      */
     @POST
     @Path("/public/sessions/{deviceNumber}/signal")
-    public javax.ws.rs.core.Response postDeviceSignal(@PathParam("deviceNumber") String deviceNumber,
+    public jakarta.ws.rs.core.Response postDeviceSignal(@PathParam("deviceNumber") String deviceNumber,
                                                       @Context HttpServletRequest request,
                                                       String body) {
         if (!isSignatureValid(request)) {
-            return javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.FORBIDDEN).build();
+            return jakarta.ws.rs.core.Response.status(jakarta.ws.rs.core.Response.Status.FORBIDDEN).build();
         }
         if (body == null || body.trim().isEmpty()) {
-            return javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST).build();
+            return jakarta.ws.rs.core.Response.status(jakarta.ws.rs.core.Response.Status.BAD_REQUEST).build();
         }
         if (!signalingService.handleDeviceSignal(deviceNumber, body)) {
-            return javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.NOT_FOUND).build();
+            return jakarta.ws.rs.core.Response.status(jakarta.ws.rs.core.Response.Status.NOT_FOUND).build();
         }
-        return javax.ws.rs.core.Response.ok().build();
+        return jakarta.ws.rs.core.Response.ok().build();
     }
 
     private boolean isSignatureValid(HttpServletRequest request) {

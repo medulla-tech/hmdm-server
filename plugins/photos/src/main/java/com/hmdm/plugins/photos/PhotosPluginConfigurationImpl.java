@@ -12,7 +12,7 @@ import com.hmdm.plugins.photos.guice.module.PhotosLiquibaseModule;
 import com.hmdm.plugins.photos.guice.module.PhotosPersistenceModule;
 import com.hmdm.plugins.photos.guice.module.PhotosRestModule;
 
-import javax.servlet.ServletContext;
+import jakarta.servlet.ServletContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

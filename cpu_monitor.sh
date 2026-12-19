@@ -8,7 +8,7 @@ ERROR_FLAG_FILE="/tmp/hmdm.error_flag"
 ERROR_LOG_FILE="/opt/hmdm/cpu_error.log"
 CRITICAL_CPU_USAGE=200
 LAST_RESTART_FILE="/tmp/hmdm.last_restart"
-FIX_SCRIPT="/usr/sbin/service tomcat9 restart"
+FIX_SCRIPT="/usr/sbin/service tomcat11 restart"
 
 BC_PATH=$(which bc)
 if [ -z "$BC_PATH" ]; then

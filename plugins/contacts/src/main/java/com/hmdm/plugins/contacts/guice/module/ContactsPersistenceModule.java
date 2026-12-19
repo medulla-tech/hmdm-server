@@ -7,7 +7,7 @@ package com.hmdm.plugins.contacts.guice.module;
 
 import com.hmdm.guice.module.AbstractPersistenceModule;
 
-import javax.servlet.ServletContext;
+import jakarta.servlet.ServletContext;
 
 public class ContactsPersistenceModule extends AbstractPersistenceModule {
 

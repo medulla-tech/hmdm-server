@@ -10,9 +10,9 @@ import com.hmdm.plugins.remotecontrol.persistence.mapper.RemoteControlMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.websocket.*;
-import javax.websocket.server.PathParam;
-import javax.websocket.server.ServerEndpoint;
+import jakarta.websocket.*;
+import jakarta.websocket.server.PathParam;
+import jakarta.websocket.server.ServerEndpoint;
 
 @ServerEndpoint("/ws/remotecontrol/{sessionId}")
 public class RemoteControlWebSocket {
