@@ -12,7 +12,7 @@ import com.hmdm.plugins.netfilter.guice.module.NetFilterLiquibaseModule;
 import com.hmdm.plugins.netfilter.guice.module.NetFilterPersistenceModule;
 import com.hmdm.plugins.netfilter.guice.module.NetFilterRestModule;
 
-import javax.servlet.ServletContext;
+import jakarta.servlet.ServletContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

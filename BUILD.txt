@@ -3,15 +3,12 @@ Headwind MDM: a corporate launcher for Android
 =    BUILD INSTRUCTIONS FOR THE WEB PANEL    =
 ==============================================
 
-This instruction has been tested on Ubuntu Linux 20.04 LTS/22.04 LTS.
+This instruction targets Debian 13 (trixie) with Tomcat 11 and Java 21.
 
 1. Install required software
 
-For Ubuntu Linux 20.04 LTS
-# sudo apt install git aapt tomcat8 maven mysql-server
-
-For Ubuntu Linux 22.04 LTS:
-# sudo apt install git aapt tomcat9 maven mysql-server
+For Debian 13 (trixie)
+# sudo apt install git aapt tomcat11 openjdk-21-jdk-headless maven mariadb-server
 
 2. Make sure Tomcat is running
 

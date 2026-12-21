@@ -12,7 +12,7 @@ import com.hmdm.plugins.contacts.guice.module.ContactsLiquibaseModule;
 import com.hmdm.plugins.contacts.guice.module.ContactsPersistenceModule;
 import com.hmdm.plugins.contacts.guice.module.ContactsRestModule;
 
-import javax.servlet.ServletContext;
+import jakarta.servlet.ServletContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

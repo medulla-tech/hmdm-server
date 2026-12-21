@@ -12,7 +12,7 @@ import com.hmdm.plugins.deviceexport.guice.module.DeviceExportLiquibaseModule;
 import com.hmdm.plugins.deviceexport.guice.module.DeviceExportPersistenceModule;
 import com.hmdm.plugins.deviceexport.guice.module.DeviceExportRestModule;
 
-import javax.servlet.ServletContext;
+import jakarta.servlet.ServletContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

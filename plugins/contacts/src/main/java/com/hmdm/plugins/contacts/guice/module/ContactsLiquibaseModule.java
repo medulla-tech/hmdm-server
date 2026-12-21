@@ -9,7 +9,7 @@ import com.hmdm.guice.module.AbstractLiquibaseModule;
 import com.hmdm.plugin.guice.module.PluginLiquibaseResourceAccessor;
 import liquibase.resource.ResourceAccessor;
 
-import javax.servlet.ServletContext;
+import jakarta.servlet.ServletContext;
 
 public class ContactsLiquibaseModule extends AbstractLiquibaseModule {
 

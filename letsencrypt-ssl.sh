@@ -61,6 +61,6 @@ echo "</Connector>"
 # This line is required when you refresh the certificates because Tomcat needs
 # to be restarted to load a new certificate.
 # Here we assume the service has the same name as the Tomcat directory
-# (e.g. tomcat9)
+# (e.g. tomcat11)
 /usr/sbin/service $TOMCAT_SERVICE restart
 

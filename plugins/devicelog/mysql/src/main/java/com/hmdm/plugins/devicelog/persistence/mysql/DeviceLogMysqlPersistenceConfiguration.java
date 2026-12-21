@@ -13,7 +13,7 @@ import com.hmdm.plugins.devicelog.persistence.mysql.guice.module.DeviceLogMysqlP
 import com.hmdm.plugins.devicelog.persistence.mysql.guice.module.DeviceLogMysqlServiceModule;
 import com.hmdm.plugins.devicelog.persistence.mysql.guice.module.DeviceLogMysqlTaskModule;
 
-import javax.servlet.ServletContext;
+import jakarta.servlet.ServletContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

@@ -21,7 +21,8 @@
 
 package com.hmdm.plugins.audit.rest.filter;
 
-import javax.servlet.ServletOutputStream;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -52,6 +53,16 @@ public class ServletOutputStreamWrapper extends ServletOutputStream {
     public void write(int b) throws IOException {
         outputStream.write(b);
         copy.write(b);
+    }
+
+    @Override
+    public boolean isReady() {
+        return true;
+    }
+
+    @Override
+    public void setWriteListener(WriteListener writeListener) {
+        throw new UnsupportedOperationException("Asynchronous writes are not supported by the audit wrapper");
     }
 
     /**

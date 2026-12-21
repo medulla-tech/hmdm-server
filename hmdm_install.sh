@@ -129,14 +129,14 @@ install_soft() {
         fi
     fi
     apt update
-    apt install -y aapt tomcat9 mysql-client vim
+    apt install -y aapt iptables tomcat11 openjdk-21-jre-headless mariadb-client vim
     TOMCAT_HOME=$(ls -d /var/lib/tomcat* | tail -n1)
     TOMCAT_USER=$(ls -ld $TOMCAT_HOME/webapps | awk '{print $3}')
 }
 
-# Use sandbox directory for tomcat 9
-if [ "$TOMCAT_HOME" == "/var/lib/tomcat9" ]; then
-    DEFAULT_LOCATION="/var/lib/tomcat9/work"
+# Use sandbox directory for tomcat 11
+if [ "$TOMCAT_HOME" == "/var/lib/tomcat11" ]; then
+    DEFAULT_LOCATION="/var/lib/tomcat11/work"
 fi
 
 # Check if we are root
@@ -167,10 +167,16 @@ if ! which aapt > /dev/null; then
     install_soft aapt
 fi
 
+# Check iptables (not installed by default on minimal Debian 13 images)
+if ! which iptables > /dev/null; then
+    echo "iptables is not installed!"
+    install_soft iptables
+fi
+
 # Check MySQL client installation
 if ! which mysql > /dev/null; then
     echo "MySQL client is not installed!"
-    install_soft mysql-client
+    install_soft mariadb-client
     exit 1
 fi
 
@@ -185,34 +191,6 @@ if [ "$?" -ne 0 ]; then
         echo "If you're running Tomcat as different user,"
         echo "please edit this script and update the TOMCAT_USER variable."
         exit 1
-    fi
-fi
-
-# Check for Tomcat version in Ubuntu 20.04
-OUTDATED_TOMCAT=$(/usr/share/tomcat9/bin/version.sh 2>&1 | grep "Server number" | grep "9.0.31")
-if [ ! -z "$OUTDATED_TOMCAT" ]; then
-    echo "Tomcat $OUTDATED_TOMCAT requires updating!"
-    read -e -p "Update it now [Y/n]?: " -i "Y" REPLY
-    if [[ "$REPLY" =~ ^[Yy]$ ]]; then
-        # This clause is only for tomcat 9 so do not bother for the major version
-        VERSION=9.0.40
-        wget https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.40/bin/apache-tomcat-${VERSION}.tar.gz
-        tar -zxf apache-tomcat-${VERSION}.tar.gz
-        cd apache-tomcat-${VERSION}
-        chmod a+x bin
-        chmod a+x lib
-        chmod -R a+r bin
-        chmod -R a+r lib
-        chmod a+x bin/*.sh
-        mv /usr/share/tomcat9/bin /usr/share/tomcat9/bin~
-        mv /usr/share/tomcat9/lib /usr/share/tomcat9/lib~
-        cp -r bin /usr/share/tomcat9
-        cp -r lib /usr/share/tomcat9
-        service tomcat9 restart
-	cd ..
-	rm -rf apache-tomcat-${VERSION}
-	rm -f apache-tomcat-${VERSION}.tar.gz
-        apt-mark hold tomcat9
     fi
 fi
 
@@ -363,7 +341,7 @@ echo "File storage setup"
 echo "=================="
 echo "Please choose where the files uploaded to Headwind MDM will be stored"
 echo "If the directory doesn't exist, it will be created"
-echo "##### FOR TOMCAT 9, USE SANDBOXED DIR: /var/lib/tomcat9/work #####"
+echo "##### FOR TOMCAT 11, USE SANDBOXED DIR: /var/lib/tomcat11/work #####"
 echo
 
 if [ "$NONINTERACTIVE" == "true" ]; then
@@ -516,7 +494,7 @@ fi
 # Removing old application if required
 if [ -d $TOMCAT_HOME/webapps/$TOMCAT_DEPLOY_PATH ]; then
     echo "Stopping Tomcat to safely redeploy..."
-    systemctl stop tomcat9
+    systemctl stop $TOMCAT_SERVICE
     sleep 3
     rm -rf $TOMCAT_HOME/webapps/$TOMCAT_DEPLOY_PATH > /dev/null 2>&1
     rm -f $TOMCAT_HOME/webapps/$TOMCAT_DEPLOY_PATH.war > /dev/null 2>&1
@@ -539,21 +517,33 @@ echo "Tomcat config file created: $TOMCAT_CONFIG_PATH/$TOMCAT_DEPLOY_PATH.xml"
 chmod 644 $TOMCAT_CONFIG_PATH/$TOMCAT_DEPLOY_PATH.xml
 cp $TOMCAT_CONFIG_PATH/$TOMCAT_DEPLOY_PATH.xml $TOMCAT_CONFIG_PATH/$TOMCAT_DEPLOY_PATH.xml~
 
+# Debian 13's tomcat11 unit uses ProtectSystem=strict and only allows writes to a fixed
+# list of paths, so the storage dir and Tomcat's work dir must be added explicitly
+mkdir -p $TOMCAT_HOME/work || exit 1
+chown $TOMCAT_USER:$TOMCAT_USER $TOMCAT_HOME/work
+mkdir -p /etc/systemd/system/$TOMCAT_SERVICE.service.d || exit 1
+cat > /etc/systemd/system/$TOMCAT_SERVICE.service.d/hmdm.conf <<EOF
+[Service]
+ReadWritePaths=$LOCATION
+ReadWritePaths=$TOMCAT_HOME/work
+EOF
+systemctl daemon-reload
+
 echo "Deploying $SERVER_WAR to Tomcat: $TOMCAT_HOME/webapps/$TOMCAT_DEPLOY_PATH.war"
 rm -f $INSTALL_FLAG_FILE > /dev/null 2>&1
 cp $SERVER_WAR $TOMCAT_HOME/webapps/$TOMCAT_DEPLOY_PATH.war
 chmod 644 $TOMCAT_HOME/webapps/$TOMCAT_DEPLOY_PATH.war
 
 # Start Tomcat if it was stopped for redeployment
-if ! systemctl is-active --quiet tomcat9; then
+if ! systemctl is-active --quiet $TOMCAT_SERVICE; then
     echo "Starting Tomcat..."
-    systemctl start tomcat9
+    systemctl start $TOMCAT_SERVICE
     sleep 5
 fi
 
 # Waiting until the end of deployment
 SUCCESSFUL_DEPLOY=0
-for i in {1..120}; do
+for i in {1..600}; do
     if [ -f $INSTALL_FLAG_FILE ]; then
         if [[ $(< $INSTALL_FLAG_FILE) == "OK" ]]; then
             SUCCESSFUL_DEPLOY=1
@@ -569,7 +559,7 @@ echo
 rm -f $INSTALL_FLAG_FILE > /dev/null 2>&1
 if [ $SUCCESSFUL_DEPLOY -ne 1 ]; then
     echo "ERROR: failed to deploy WAR file!"
-    echo "Please check $TOMCAT_HOME/logs/catalina.out for details."
+    echo "Please check the Tomcat logs in $TOMCAT_HOME/logs/ for details."
     exit 1
 fi
 echo "Deployment successful, initializing the database..."
@@ -642,7 +632,7 @@ if [[ "$REPLY" =~ ^[Yy]$ ]]; then
     if [[ "$REPLY" =~ ^[Yy]$ ]]; then
         cp $TOMCAT_HOME/conf/server.xml $TOMCAT_HOME/conf/server.xml~
 	# EPIC MAGIC!!!
-        sed -z -e "s^<\!\-\-\n    <Connector port=\"8443\" protocol=\"org.apache.coyote.http11.Http11NioProtocol\"^<Connector port=\"8443\" protocol=\"org.apache.coyote.http11.Http11NioProtocol\"^" -e "s^\-\->\n    <\!\-\- Define an SSL/TLS HTTP/1.1 Connector on port 8443 with HTTP/2^<\!\-\- Define an SSL/TLS HTTP/1.1 Connector on port 8443 with HTTP/2^" -e "s^certificateKeystoreFile=\"conf/localhost-rsa.jks\"^certificateKeystoreFile=\"/var/lib/tomcat9/ssl/$BASE_DOMAIN.jks\" certificateKeystorePassword=\"123456\"^" $TOMCAT_HOME/conf/server.xml~ > $TOMCAT_HOME/conf/server.xml
+        sed -z -e "s^<\!\-\-\n    <Connector port=\"8443\" protocol=\"org.apache.coyote.http11.Http11NioProtocol\"^<Connector port=\"8443\" protocol=\"org.apache.coyote.http11.Http11NioProtocol\"^" -e "s^\-\->\n    <\!\-\- Define an SSL/TLS HTTP/1.1 Connector on port 8443 with HTTP/2^<\!\-\- Define an SSL/TLS HTTP/1.1 Connector on port 8443 with HTTP/2^" -e "s^certificateKeystoreFile=\"conf/localhost-rsa.jks\"^certificateKeystoreFile=\"/var/lib/tomcat11/ssl/$BASE_DOMAIN.jks\" certificateKeystorePassword=\"123456\"^" $TOMCAT_HOME/conf/server.xml~ > $TOMCAT_HOME/conf/server.xml
         CERTBOT_VERSION=`certbot --version | awk '{print $2}' | awk '{n=split($1,A,"."); print A[1]}'`
         if [ "$CERTBOT_VERSION" != "" ] && [ "$CERTBOT_VERSION" -ge "2" ]; then
         # In certbot 2, default encryption is ECDSA so we need to adjust it in Tomcat config
@@ -660,7 +650,7 @@ if [[ "$REPLY" =~ ^[Yy]$ ]]; then
     echo "https://$BASE_DOMAIN:8443$BASE_PATH"
     echo
     echo "Notice: if Tomcat starts slowly:"
-    echo "Open a file /etc/java-11-openjdk/security/java.security"
+    echo "Open a file /etc/java-21-openjdk/security/java.security"
     echo "Replace securerandom.source=file:/dev/random"
     echo "to securerandom.source=file:/dev/urandom"
     echo "and restart Tomcat."
@@ -795,15 +785,6 @@ if [[ "$REPLY" =~ ^[Yy]$ ]]; then
     cd $CURRENT_DIR
 fi
 
-echo
-echo "======================================"
-echo "Headwind MDM installation is completed!"
-echo "To access your web panel, open in the web browser:"
-echo "$PROTOCOL://$BASE_HOST$BASE_PATH"
-echo "Login: admin:admin"
-echo "======================================"
-echo
-
 # GLPI Agent auto-configuration
 if [ "$NONINTERACTIVE" == "true" ]; then
     GLPI_REPLY="Y"
@@ -832,6 +813,7 @@ if [ "$NONINTERACTIVE" == "true" ]; then
         ADMIN_PASS_MD5=$(echo -n "$CLI_ADMIN_PASS" | md5sum | awk '{print $1}' | tr '[:lower:]' '[:upper:]')
         ADMIN_PASS_HASH=$(echo -n "${ADMIN_PASS_MD5}5YdSYHyg2U" | sha1sum | awk '{print $1}' | tr '[:lower:]' '[:upper:]')
         echo "UPDATE users SET password='$ADMIN_PASS_HASH', passwordReset=0, passwordResetToken=NULL WHERE id=1;" | $MYSQL_CMD
+        ADMIN_PASS_CHANGED=1
         echo "Admin password set from --admin-pass."
     else
         echo "No --admin-pass provided; leaving default admin:admin password."
@@ -850,6 +832,20 @@ else
         ADMIN_PASS_MD5=$(echo -n "$ADMIN_PASS_1" | md5sum | awk '{print $1}' | tr '[:lower:]' '[:upper:]')
         ADMIN_PASS_HASH=$(echo -n "${ADMIN_PASS_MD5}5YdSYHyg2U" | sha1sum | awk '{print $1}' | tr '[:lower:]' '[:upper:]')
         echo "UPDATE users SET password='$ADMIN_PASS_HASH', passwordReset=0, passwordResetToken=NULL WHERE id=1;" | $MYSQL_CMD
+        ADMIN_PASS_CHANGED=1
         echo "Admin password updated."
     fi
 fi
+
+echo
+echo "======================================"
+echo "Headwind MDM installation is completed!"
+echo "To access your web panel, open in the web browser:"
+echo "$PROTOCOL://$BASE_HOST$BASE_PATH"
+if [ -n "$ADMIN_PASS_CHANGED" ]; then
+    echo "Login: admin (with the password you set)"
+else
+    echo "Login: admin:admin"
+fi
+echo "======================================"
+echo

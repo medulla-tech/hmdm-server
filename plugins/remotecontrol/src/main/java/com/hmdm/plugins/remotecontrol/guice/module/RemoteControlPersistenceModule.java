@@ -7,7 +7,7 @@ package com.hmdm.plugins.remotecontrol.guice.module;
 
 import com.hmdm.plugin.guice.module.PluginPersistenceModule;
 
-import javax.servlet.ServletContext;
+import jakarta.servlet.ServletContext;
 
 public class RemoteControlPersistenceModule extends PluginPersistenceModule {
 

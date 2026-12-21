@@ -18,19 +18,19 @@ import com.hmdm.security.SecurityContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.inject.Inject;
-import javax.inject.Named;
-import javax.inject.Singleton;
-import javax.ws.rs.Consumes;
-import javax.ws.rs.DELETE;
-import javax.ws.rs.GET;
-import javax.ws.rs.POST;
-import javax.ws.rs.Path;
-import javax.ws.rs.PathParam;
-import javax.ws.rs.Produces;
-import javax.ws.rs.QueryParam;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.StreamingOutput;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.StreamingOutput;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
@@ -200,24 +200,24 @@ public class PhotosResource {
 
     @GET
     @Path("/private/photo/{id}/file")
-    public javax.ws.rs.core.Response servePhoto(@PathParam("id") int id) {
+    public jakarta.ws.rs.core.Response servePhoto(@PathParam("id") int id) {
         try {
             return SecurityContext.get().getCurrentUser().map(user -> {
                 try {
                     PhotosPhotoRecord record = photosMapper.findPhotoById(id, user.getCustomerId());
                     if (record == null) {
-                        return javax.ws.rs.core.Response.status(404).build();
+                        return jakarta.ws.rs.core.Response.status(404).build();
                     }
 
                     File photosBase = new File(pluginsFilesDirectory + "/photos").getCanonicalFile();
                     File targetFile = new File(pluginsFilesDirectory + "/" + record.getServerPath()).getCanonicalFile();
 
                     if (!targetFile.getAbsolutePath().startsWith(photosBase.getAbsolutePath())) {
-                        return javax.ws.rs.core.Response.status(403).build();
+                        return jakarta.ws.rs.core.Response.status(403).build();
                     }
 
                     if (!targetFile.exists()) {
-                        return javax.ws.rs.core.Response.status(404).build();
+                        return jakarta.ws.rs.core.Response.status(404).build();
                     }
 
                     String contentType = detectContentType(record.getOriginalName());
@@ -230,15 +230,15 @@ public class PhotosResource {
                             }
                         }
                     };
-                    return javax.ws.rs.core.Response.ok(stream, contentType).build();
+                    return jakarta.ws.rs.core.Response.ok(stream, contentType).build();
                 } catch (Exception e) {
                     logger.error("Failed to serve photo id={}", id, e);
-                    return javax.ws.rs.core.Response.serverError().build();
+                    return jakarta.ws.rs.core.Response.serverError().build();
                 }
-            }).orElse(javax.ws.rs.core.Response.status(403).build());
+            }).orElse(jakarta.ws.rs.core.Response.status(403).build());
         } catch (Exception e) {
             logger.error("Failed to serve photo id={}", id, e);
-            return javax.ws.rs.core.Response.serverError().build();
+            return jakarta.ws.rs.core.Response.serverError().build();
         }
     }
 
