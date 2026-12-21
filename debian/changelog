@@ -1,3 +1,13 @@
+hmdm-build (5.36.2-2) unstable; urgency=medium
+
+  * Migrate to Tomcat 11 and Java 21 for Debian 13.
+  * Ship the launcher signed with the Medulla key and the Headwind plugins
+    (Pager, Phone Proxy, Launcher Restarter) in install/apk, installed
+    without downloading them.
+  * Add git to Build-Depends, needed by bower.
+
+ -- Medulla Support <support@medulla-tech.io>  Mon, 21 Dec 2026 10:53:21 +0100
+
 hmdm-build (5.36.2-1) unstable; urgency=medium
 
   * Initial package, built from the medulla branch.
