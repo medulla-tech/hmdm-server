@@ -2,7 +2,7 @@ Source: hmdm-build
 Section: admin
 Priority: optional
 Maintainer: Medulla Support <support@medulla-tech.io>
-Build-Depends: debhelper-compat (= 13), maven, default-jdk-headless | openjdk-11-jdk-headless
+Build-Depends: debhelper-compat (= 13), maven, default-jdk-headless | openjdk-11-jdk-headless, git
 Standards-Version: 4.6.2
 Rules-Requires-Root: no
 Homepage: https://github.com/medulla-tech/hmdm-server
