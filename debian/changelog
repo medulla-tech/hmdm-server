@@ -1,3 +1,10 @@
+hmdm-build (5.36.2-3) unstable; urgency=medium
+
+  * Rebuild: launcher.war of 5.36.2-2 missed the web application and its
+    resources (web.xml), so Tomcat deployed an empty application.
+
+ -- Medulla Support <support@medulla-tech.io>  Wed, 30 Dec 2026 12:13:06 +0100
+
 hmdm-build (5.36.2-2) unstable; urgency=medium
 
   * Migrate to Tomcat 11 and Java 21 for Debian 13.
